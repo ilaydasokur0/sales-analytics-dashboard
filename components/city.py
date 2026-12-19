@@ -1,6 +1,4 @@
 
-from turtle import color
-
 import streamlit as st
 from components import charts
 from services import analysis as sa
