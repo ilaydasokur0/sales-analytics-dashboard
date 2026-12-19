@@ -15,27 +15,14 @@ FILTER_WIDGET_KEYS = (
 TURKISH_MONTH_ABBR = [
     "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
 ]
+MONTH_NAMES = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+]
 
 QUARTER_LABELS = ["Ç1", "Ç2", "Ç3", "Ç4"]
 
-MONTH_GRID_ROWS = 1
-
-
-def render_sidebar_toggle():
-    if "sidebar_open" not in st.session_state:
-        st.session_state["sidebar_open"] = True
-
-    with st.container(key="sidebar_toggle_wrap"):
-        label = "✕" if st.session_state["sidebar_open"] else "☰"
-        if st.button(label, key="sidebar_toggle_btn"):
-            st.session_state["sidebar_open"] = not st.session_state["sidebar_open"]
-            st.rerun()
-
-    if not st.session_state["sidebar_open"]:
-        st.markdown(
-            '<style>section[data-testid="stSidebar"] {display: none !important;}</style>',
-            unsafe_allow_html=True,
-        )
+GRID_COLUMNS = 4
 
 
 def _quarter_month_keys(quarter_key):
@@ -66,7 +53,13 @@ def _validated_select(label, options, key):
     except ValueError:
         idx = 0
 
-    val = st.sidebar.selectbox(label, options, index=idx, key=f"sb_{key}")
+    val = st.sidebar.selectbox(
+        label,
+        options,
+        index=idx,
+        key=f"sb_{key}",
+        format_func=lambda option: "Tümü" if option == "Hepsi" else option,
+    )
     st.session_state[key] = val
     return val
 
@@ -82,19 +75,19 @@ def _render_month_grid(month_periods):
     for quarter_key in st.session_state.get("filter_quarters", []):
         quarter_highlight_keys |= _quarter_month_keys(quarter_key)
 
-    st.sidebar.markdown('<div class="mini-section-title">Ay</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="side-label">AY</div>', unsafe_allow_html=True)
 
     with st.sidebar.container(key="month_grid"):
-        for row_start in range(0, len(month_periods), MONTH_GRID_ROWS):
-            row = list(zip(period_keys, month_periods))[row_start:row_start + MONTH_GRID_ROWS]
-            cols = st.columns(MONTH_GRID_ROWS, gap="small")
+        for row_start in range(0, len(month_periods), GRID_COLUMNS):
+            row = list(zip(period_keys, month_periods))[row_start:row_start + GRID_COLUMNS]
+            cols = st.columns(GRID_COLUMNS, gap="small")
             for col, (period_key, period) in zip(cols, row):
                 is_selected = period_key in selected_keys or period_key in quarter_highlight_keys
                 clicked = col.button(
                     TURKISH_MONTH_ABBR[period.month - 1],
                     key=f"month_btn_{period_key}",
                     type="primary" if is_selected else "secondary",
-                    use_container_width=True,
+                    width="stretch",
                 )
                 if clicked:
                     current = set(st.session_state.get("filter_months", []))
@@ -117,19 +110,19 @@ def _render_quarter_grid(quarter_periods):
     st.session_state["filter_quarters"] = valid_selected
     selected_keys = set(valid_selected)
 
-    st.sidebar.markdown('<div class="mini-section-title">Çeyrek</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="side-label">ÇEYREK</div>', unsafe_allow_html=True)
 
     with st.sidebar.container(key="quarter_grid"):
-        for row_start in range(0, len(quarter_periods), 1):
-            row = list(zip(period_keys, quarter_periods))[row_start:row_start + 1]
-            cols = st.columns(1, gap="small")
+        for row_start in range(0, len(quarter_periods), GRID_COLUMNS):
+            row = list(zip(period_keys, quarter_periods))[row_start:row_start + GRID_COLUMNS]
+            cols = st.columns(GRID_COLUMNS, gap="small")
             for col, (period_key, period) in zip(cols, row):
                 is_selected = period_key in selected_keys
                 clicked = col.button(
                     QUARTER_LABELS[period.quarter - 1],
                     key=f"quarter_btn_{period_key}",
                     type="primary" if is_selected else "secondary",
-                    use_container_width=True,
+                    width="stretch",
                 )
                 if clicked:
                     current = set(st.session_state.get("filter_quarters", []))
@@ -145,80 +138,59 @@ def _render_quarter_grid(quarter_periods):
     return [pd.Period(k, freq="Q") for k in selected]
 
 
-def _render_filter_summary(city, customer, product, start_date, end_date, selected_periods, period_type):
-    if selected_periods:
-        if period_type == "quarter":
-            labels = [
-                f"{QUARTER_LABELS[pd.Period(p, freq='Q').quarter - 1]} {pd.Period(p, freq='Q').year}"
-                for p in selected_periods
-            ]
-        else:
-            labels = [
-                f"{TURKISH_MONTH_ABBR[pd.Period(p, freq='M').month - 1]} {pd.Period(p, freq='M').year}"
-                for p in selected_periods
-            ]
-        date_part = f"Dönem: {', '.join(labels)}"
-    else:
-        date_part = f"Tarih: {start_date} - {end_date}"
-
-    summary_parts = [f"Seçili Filtreler - {date_part}"]
-    if city != "Hepsi":
-        summary_parts.append(f"İl: {city}")
-    if customer != "Hepsi":
-        summary_parts.append(f"Müşteri: {customer}")
-    if product != "Hepsi":
-        summary_parts.append(f"Ürün: {product}")
-
-    st.sidebar.markdown(
-        f'<div class="sidebar-filter-summary">{" | ".join(summary_parts)}</div>',
-        unsafe_allow_html=True,
-    )
-
-
 def _render_comparison_status(selected_months, selected_quarters, month_periods, quarter_periods):
+    """Ay ızgarasının altındaki 'Seçili: Mart · Karşılaştırma: Şubat' satırı."""
     if selected_quarters:
-        if len(selected_quarters) > 1:
-            return
-        selected = selected_quarters[0]
-        previous_period = selected - 1
-        if str(previous_period) in {str(p) for p in quarter_periods}:
-            message = f"Karşılaştırma: {previous_period} / {selected}"
-        else:
-            message = "Seçilen çeyrek için karşılaştırma yapılamıyor."
+        selected, available, labels = selected_quarters, quarter_periods, QUARTER_LABELS
+        name = lambda p: labels[p.quarter - 1]
     elif selected_months:
-        if len(selected_months) > 1:
-            return
-        selected = selected_months[0]
-        previous_period = selected - 1
-        if str(previous_period) in {str(p) for p in month_periods}:
-            message = f"Karşılaştırma: {previous_period} / {selected}"
-        else:
-            message = "Seçilen ay için karşılaştırma yapılamıyor."
+        selected, available = selected_months, month_periods
+        name = lambda p: MONTH_NAMES[p.month - 1]
     else:
+        message = "Seçili: tüm dönem"
+        st.sidebar.markdown(f'<div class="side-hint">{message}</div>', unsafe_allow_html=True)
         return
 
-    st.sidebar.markdown(
-        f'<div class="sidebar-comparison-status">{message}</div>',
-        unsafe_allow_html=True,
-    )
+    if len(selected) > 1:
+        message = f"Seçili: {', '.join(name(p) for p in selected)} (toplam) · Karşılaştırma yok"
+    else:
+        previous_period = selected[0] - 1
+        if str(previous_period) in {str(p) for p in available}:
+            message = f"Seçili: {name(selected[0])} · Karşılaştırma: {name(previous_period)}"
+        else:
+            message = f"Seçili: {name(selected[0])} · Önceki dönem verisi yok"
+
+    st.sidebar.markdown(f'<div class="side-hint">{message}</div>', unsafe_allow_html=True)
 
 
 def apply_sidebar_filters(df):
     min_date = df["invoice_date"].dropna().min().date()
     max_date = df["invoice_date"].dropna().max().date()
-    st.sidebar.markdown('<div class="sidebar-filter-heading">Filtreler</div>', unsafe_allow_html=True)
-    st.sidebar.button(
-        "Filtreleri Temizle",
-        on_click=clear_sidebar_filters,
-        use_container_width=True,
-    )
-
     month_periods = list(pd.period_range(start=min_date, end=max_date, freq="M"))
     quarter_periods = list(pd.period_range(start=min_date, end=max_date, freq="Q"))
 
+    # İlk açılışta en son ay seçili gelir (önceki ayla karşılaştırma görünsün diye).
+    if "filter_months" not in st.session_state and "filter_quarters" not in st.session_state:
+        st.session_state["filter_months"] = [str(month_periods[-1])]
+
+    with st.sidebar.container(key="side_head", horizontal=True, vertical_alignment="center"):
+        st.markdown('<div class="side-title">FİLTRELER</div>', unsafe_allow_html=True)
+        st.button("Temizle", key="clear_filters", on_click=clear_sidebar_filters, type="tertiary")
+
+    years = sorted({p.year for p in month_periods})
+    year_text = str(years[0]) if len(years) == 1 else f"{years[0]} – {years[-1]}"
+    st.sidebar.markdown(
+        f'<div class="side-label">YIL</div><div class="side-box">{year_text}</div>',
+        unsafe_allow_html=True,
+    )
+
     selected_months = _render_month_grid(month_periods)
+    quarter_keys = {str(p) for p in quarter_periods}
+    pending_quarters = sorted(
+        pd.Period(k, freq="Q") for k in st.session_state.get("filter_quarters", []) if k in quarter_keys
+    )
+    _render_comparison_status(selected_months, pending_quarters, month_periods, quarter_periods)
     selected_quarters = _render_quarter_grid(quarter_periods)
-    _render_comparison_status(selected_months, selected_quarters, month_periods, quarter_periods)
 
     if selected_quarters:
         period_type = "quarter"
@@ -288,7 +260,14 @@ def apply_sidebar_filters(df):
     product_options = make_options(df_customer["product_name"]) if not df_customer.empty else ["Hepsi"]
     product = _validated_select("Ürün", product_options, "filter_product")
 
-    _render_filter_summary(city, customer, product, start_date, end_date, selected_periods, period_type)
+    invoice_count = df["invoice_id"].nunique()
+    st.sidebar.markdown(
+        f'<div class="side-foot">Veri: {invoice_count} fatura, '
+        f'{min_date.day} {TURKISH_MONTH_ABBR[min_date.month - 1]} – '
+        f'{max_date.day} {TURKISH_MONTH_ABBR[max_date.month - 1]} {max_date.year}<br>'
+        f'Kaynak: sentetik örnek veri</div>',
+        unsafe_allow_html=True,
+    )
 
     filtered_df = sa.filter_data(
         df,

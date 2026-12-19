@@ -4,14 +4,16 @@ Python ve Streamlit kullanılarak geliştirilen bu proje, satış verilerinin et
 
 ## 🚀 Özellikler
 
-- **Dinamik filtreleme**: Ay ve Çeyrek bazında çoklu seçim (birden fazla ay/çeyrek aynı anda seçilebilir, seçilenlerin toplamı gösterilir), İl, Müşteri, Ürün
-- **Karşılaştırmalı KPI kartları**: Toplam Ciro, Toplam Kilogram, Ortalama Fatura Tutarı, Fatura Sayısı, Aktif Müşteri, Satış Yapılan Şehir — tek dönem seçiliyken bir önceki döneme göre değişim yüzdesi ile birlikte
-- **Aylık performans grafiği**: Ciro/Kilogram bazında çizgi grafiği; ortalama çizgisi, en yüksek/en düşük ay işaretleme; tek ay seçilince otomatik sütun grafiğine dönüşüm
-- **Ürün Tipi ve PL dağılımı**: Yarım daire (gauge) grafiklerle görselleştirme
-- **Ürün ciro dağılımı**: Donut grafik ve detaylı legend
-- **Müşteri ve bölgesel performans analizi**: Yatay bar grafikler, tekil müşteri/il seçiliyken özel sıralama/karşılaştırma kartlarına dönüşüm
-- **Dinamik sıralama (rank) kartları**: Seçili müşteri/il/ürünün ulusal/bölgesel sıralamadaki yerini gösteren özet kartlar
-- **Modüler proje yapısı**: Veri, servis ve arayüz katmanları ayrı klasörlerde
+- **Kaydırmasız iki ekran**: *Özet* ekranı tek bakışta durumu gösterir; ayrıntılar *Detay* ekranındadır (1440×900 ve 1280×800 ekranlarda kaydırma gerekmez)
+- **Otomatik özet ("Bu dönemde ne oldu?")**: Seçili döneme göre üç cümlelik yorum üretir; örneğin cirodaki değişimin fatura sayısından mı yoksa ortalama fatura tutarından mı geldiğini söyler
+- **Karşılaştırmalı KPI kartları**: Ciro, satış miktarı, fatura sayısı ve ortalama fatura; önceki aya/çeyreğe göre değişim ve yıl ortalaması ile birlikte. Metrik tanımları kart başlığındaki bilgi ikonunda
+- **Aylık trend**: Seçili ay koyu, karşılaştırılan ay açık koyu, yıl ortalaması kesikli çizgi; Ciro/Kilogram geçişi
+- **Sıralamalar**: Müşteri, şehir ve ürün için yatay çubuklarla ilk 10 ve pay yüzdesi
+- **Şehir bazında değişim**: Önceki döneme göre hangi şehrin ne kadar düştüğü/arttığı
+- **Ciro dağılımı**: PL / PL değil, Sıvı / Toz ve müşteri yoğunlaşması (ilk 3 müşterinin payı)
+- **Dinamik filtreleme**: Ay ve çeyrek (çoklu seçim), il, müşteri, ürün. İlk açılışta en son ay seçili gelir
+- **Türkçe sayı biçimi**: ₺66,4 Mn, 127,6 bin kg, %37,7
+- **Testler**: `pytest` ile biçimlendirme fonksiyonları ve farklı filtrelerle uygulamanın hatasız açılması test edilir
 
 ## 🗂️ Veri Kaynağı
 
@@ -25,50 +27,54 @@ Bu repoda dashboard, `generators/` altındaki script'lerle (`customer_generator.
 - Streamlit
 - Pandas
 - NumPy
-- Altair
-- Requests (API entegrasyonu için)
-- HTML & CSS (özel arayüz stilleri)
+- HTML, CSS ve SVG (kartlar ve grafikler)
+- Pytest
 
 ## 📷 Ekran Görüntüleri
 
-### Ana Dashboard
-<img width="1336" height="633" alt="Dashboard" src="https://github.com/user-attachments/assets/23b02084-da55-4e1d-afe2-5b3c7ea574ec" />
+### Özet
+![Özet ekranı](docs/screenshots/ozet.png)
 
-### Filtreleme Örneği
-<img width="1340" height="626" alt="Filtered" src="https://github.com/user-attachments/assets/be0915cd-9da6-4ab2-ad89-1b72a4b86780" />
-
-### Analiz Görünümü
-<img width="1316" height="620" alt="Analysis" src="https://github.com/user-attachments/assets/50f9bfe1-49af-4466-bbba-e047f33f049c" />
+### Detay
+![Detay ekranı](docs/screenshots/detay.png)
 
 ## 📁 Proje Yapısı
 
 ```
 sales_dashboard/
 │
-├── .streamlit/         # Streamlit yapılandırma dosyaları
-├── components/         # Arayüz bileşenleri (sidebar, KPI, grafikler, genel görünüm)
-├── config/              # Sabitler, dosya yolları, il kodu eşlemesi gibi yapılandırmalar
-├── data/                 # Örnek/üretilmiş CSV veri dosyaları
-├── generators/            # Sahte/örnek veri üretici script'ler
-├── services/               # Veri yükleme, analiz ve dashboard veri hazırlama mantığı
-├── utils/                   # Tablo/veri yardımcı fonksiyonları
-├── .gitignore
-├── app.py                    # Uygulamanın ana giriş noktası
-├── main.py                    # Örnek veri setini (customers, products, invoices,
-│                                 invoice_details) sabit bir seed ile sırayla üreten script
-├── requirements.txt             # Bağımlılık listesi
-├── styles.py                     # Özel CSS/tema tanımları
-└── README.md
+├── components/
+│   ├── sidebar.py       # Filtreler (ay/çeyrek ızgarası, il, müşteri, ürün)
+│   ├── summary.py       # Özet ekranı
+│   ├── detail.py        # Detay ekranı
+│   └── ui.py            # Kart, çubuk, trend ve sparkline HTML/SVG parçaları
+├── config/              # Sabitler, dosya yolları
+├── data/                # Örnek/üretilmiş CSV veri dosyaları
+├── docs/screenshots/    # README ekran görüntüleri
+├── generators/          # Sahte/örnek veri üretici script'ler
+├── services/
+│   ├── analysis.py      # Veri yükleme, filtreleme, temel hesaplar
+│   ├── dashboard_data.py# Seçili dönem ve önceki dönem verisi
+│   ├── metrics.py       # Ekranlardaki tüm göstergeler ve otomatik özet cümleleri
+│   └── formatters.py    # Türkçe sayı/tarih biçimlendirme
+├── tests/               # pytest testleri
+├── app.py               # Uygulamanın giriş noktası
+├── main.py              # Örnek veri setini sabit bir seed ile üreten script
+├── requirements.txt
+└── styles.py            # Tema (CSS)
 ```
 
 ## ▶️ Çalıştırma
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt --upgrade
 
 # Örnek veri setini üret (data/ klasörünü doldurur)
 python main.py
 
 # Dashboard'u başlat
 streamlit run app.py
+
+# Testleri çalıştır
+python -m pytest
 ```
