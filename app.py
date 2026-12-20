@@ -1,25 +1,21 @@
 import pandas as pd
 import streamlit as st
-from services.dashboard_data import prepare_dashboard_data, get_month_comparison_frames
-from styles import load_css
-import services.analysis as sa
-from components.sidebar import apply_sidebar_filters, render_sidebar_toggle
-from components.overview import render_dashboard_body, render_header
-from components.kpi import render_kpi_section
 
-# ---------------- SAYFA ---------------- #
+import services.analysis as sa
+from components.detail import render_detail
+from components.sidebar import apply_sidebar_filters
+from components.summary import render_summary
+from services.dashboard_data import get_month_comparison_frames
+from services.metrics import build_view_model
+from styles import load_css
 
 st.set_page_config(
-    page_title="Satış Raporu",
+    page_title="Satış Analiz Dashboard",
     page_icon="📊",
     initial_sidebar_state="expanded",
     layout="wide",
 )
-
-
-# ---------------- VERİ ---------------- #
 load_css()
-render_sidebar_toggle()
 
 
 @st.cache_data(show_spinner=False)
@@ -33,64 +29,44 @@ except (FileNotFoundError, KeyError, pd.errors.ParserError) as error:
     st.error(f"Veri dosyaları yüklenemedi: {error}")
     st.stop()
 
-
 # ---------------- FİLTRELER ---------------- #
-
 filtered_df, active_filters = apply_sidebar_filters(sales_df)
 
-# ---------------- SAYFA ---------------- #
-current_month_df, previous_month_df, comparison_enabled, current_period, previous_period = get_month_comparison_frames(
+current_df, previous_df, comparison_enabled, current_period, previous_period = get_month_comparison_frames(
     sales_df, active_filters
 )
 
-(
-    current_month_df,
-    previous_month_df,
-    national_df,
-    national_summary_df,
-    national_previous_df,
-    city_base_df,
-    city_and_customer_selected,
-    city_and_customer_and_product_selected,
-) = prepare_dashboard_data(
-    sales_df,
-    active_filters,
-    comparison_enabled,
-    current_period,
-    previous_period,
-    current_month_df,
-    previous_month_df,
-)
-monthly_chart_df = sa.filter_data(
-    sales_df,
-    city=None if active_filters["city"] == "Hepsi" else active_filters["city"],
-    customer=None if active_filters["customer"] == "Hepsi" else active_filters["customer"],
-    product=None if active_filters["product"] == "Hepsi" else active_filters["product"],
+if "metric" not in st.session_state:
+    st.session_state["metric"] = "Ciro"
+if "view" not in st.session_state:
+    st.session_state["view"] = "Özet"
+
+# Segment kontrolü boş bırakılamasın: seçim kaldırılırsa önceki değere dön
+for key, default in (("metric", "Ciro"), ("view", "Özet")):
+    if st.session_state.get(key) is None:
+        st.session_state[key] = st.session_state.get(f"_{key}_last", default)
+    st.session_state[f"_{key}_last"] = st.session_state[key]
+
+vm = build_view_model(
+    sales_df, active_filters, current_df, previous_df, comparison_enabled,
+    current_period, previous_period, metric=st.session_state["metric"],
 )
 
-render_header(
-    sales_df,
-    active_filters,
-    comparison_enabled,
-    current_period,
-    previous_period,
-    current_month_df,
-)
+# ---------------- BAŞLIK ---------------- #
+with st.container(key="page_head", horizontal=True, vertical_alignment="center"):
+    st.markdown(
+        f'<div class="page-title"><div class="page-h1">Satış Analiz Dashboard</div>'
+        f'<div class="page-sub">{vm["title_period"]}</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.segmented_control("Ölçü", ["Ciro", "Kilogram"], key="metric", label_visibility="collapsed")
+    st.segmented_control("Görünüm", ["Özet", "Detay"], key="view", label_visibility="collapsed")
 
-render_kpi_section(
-    current_month_df,
-    previous_month_df,
-    city_base_df,
-    national_df,
-    active_filters,
-    comparison_enabled,
-)
+if current_df.empty:
+    st.warning("Seçilen filtrelerde veri bulunamadı. Filtreleri genişletip tekrar deneyin.")
+    st.stop()
 
-# ---------------- DASHBOARD GÖVDESİ (Gauge + Donut + Performans) ---------------- #
-
-render_dashboard_body(
-    current_month_df,
-    sales_df,
-    active_filters,
-    monthly_chart_df=monthly_chart_df,
-)
+if st.session_state["view"] == "Detay":
+    render_detail(vm)
+else:
+    render_summary(vm)
